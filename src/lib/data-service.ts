@@ -215,13 +215,68 @@ function writeDemo<T>(key: string, value: T, table: string) {
 
 // ============================================================================
 // AUTH & SESSION (PIN simples na tabela crm_users — sem Supabase Auth)
+// Novo fluxo:
+// - Qualquer novo e-mail entra direto na Sala de Espera (active = false)
+//   para o Manager preencher os dados e clicar em Liberar Acesso.
+// - Código / QR do Manager cria e entra direto com @usevolte.com.br ativo!
 // ============================================================================
 export interface LoginCheckResult {
-  status: "ok" | "needs_pin" | "not_found" | "blocked" | "invalid_domain" | "wrong_pin";
+  status: "ok" | "waiting" | "needs_pin" | "not_found" | "blocked" | "invalid_domain" | "wrong_pin";
   session?: SafeRepSession;
   userName?: string;
   role?: "manager" | "rep";
   message?: string;
+}
+
+function toSafeSession(user: Pick<CrmUser, "id" | "tenant_id" | "email" | "role" | "active" | "full_name" | "product_focus" | "city">): SafeRepSession {
+  return {
+    id: user.id,
+    tenant_id: user.tenant_id,
+    email: user.email,
+    role: user.role,
+    active: user.active,
+    full_name: user.full_name,
+    product_focus: user.product_focus,
+    city: user.city,
+  };
+}
+
+function guessNameFromEmail(email: string): string {
+  const local = email.split("@")[0] || "Novo Representante";
+  const cleaned = local
+    .replace(/[._-]+/g, " ")
+    .replace(/\d+/g, " ")
+    .trim();
+  if (!cleaned) return "Novo Representante";
+  return cleaned
+    .split(/\s+/)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
+}
+
+function slugifyName(raw: string): string {
+  return raw
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "")
+    .slice(0, 16);
+}
+
+export async function fetchSessionUser(userId: string): Promise<SafeRepSession | null> {
+  if (isSupabaseConfigured) {
+    const sb = getSupabaseClient()!;
+    const { data, error } = await sb
+      .from("crm_users")
+      .select("id, tenant_id, email, role, active, full_name, product_focus, city")
+      .eq("id", userId)
+      .maybeSingle();
+    if (error || !data) return null;
+    return toSafeSession(data as CrmUser);
+  }
+  const all = readDemo<CrmUser[]>(DEMO_KEYS.users, []);
+  const found = all.find((u) => u.id === userId);
+  return found ? toSafeSession(found) : null;
 }
 
 export async function authenticateUser(
@@ -229,13 +284,12 @@ export async function authenticateUser(
   pinAttempt?: string
 ): Promise<LoginCheckResult> {
   const email = rawEmail.trim().toLowerCase();
-  if (!email || !email.includes("@")) {
+  if (!email || !email.includes("@") || !email.split("@")[1]?.includes(".")) {
     return { status: "invalid_domain", message: "Informe um e-mail válido." };
   }
 
   const isLeaderEmail = LEADER_EMAILS.includes(email);
-  const isVolteDomain = email.endsWith(`@${ALLOWED_REP_DOMAIN}`);
-
+  const now = new Date().toISOString();
   let user: CrmUser | null = null;
 
   if (isSupabaseConfigured) {
@@ -258,50 +312,100 @@ export async function authenticateUser(
     user = all.find((u) => u.email.toLowerCase() === email) || null;
   }
 
+  // Novo acesso: cria automaticamente como pendente (active = false) e entra na tela de espera!
   if (!user) {
-    if (!isVolteDomain && !isLeaderEmail) {
+    if (isLeaderEmail) {
       return {
-        status: "invalid_domain",
-        message: `Apenas e-mails corporativos @${ALLOWED_REP_DOMAIN} (ou líderes autorizados) têm acesso ao Volte CRM.`,
+        status: "not_found",
+        message: "Conta de liderança não encontrada no banco. Verifique o SQL inicial.",
       };
     }
+
+    const newRecord = {
+      tenant_id: DEFAULT_TENANT_ID,
+      email,
+      pin: DEFAULT_PIN,
+      role: "rep" as const,
+      active: false,
+      full_name: guessNameFromEmail(email),
+      phone: "",
+      cpf: "",
+      rg: "",
+      address: "",
+      city: "Curitiba - PR",
+      product_focus: "ambos" as const,
+      pix_key_type: "cpf" as const,
+      pix_key: "",
+      bank_info: "",
+      daily_rate: 0,
+      default_commission: 0,
+      manager_notes: "Solicitou acesso pelo tablet — aguardando cadastro e liberação.",
+      is_online: true,
+      last_seen_at: now,
+      device_info:
+        typeof navigator !== "undefined" && /iPad|Tablet|Android/i.test(navigator.userAgent)
+          ? "Tablet / Mobile"
+          : "Navegador Web",
+    };
+
+    if (isSupabaseConfigured) {
+      const sb = getSupabaseClient()!;
+      const { data, error } = await sb
+        .from("crm_users")
+        .insert(newRecord)
+        .select("id, tenant_id, email, pin, role, active, full_name, product_focus, city")
+        .single();
+      if (error) {
+        return {
+          status: "not_found",
+          message: `Erro ao registrar acesso: ${error.message}`,
+        };
+      }
+      user = data as CrmUser;
+    } else {
+      const all = readDemo<CrmUser[]>(DEMO_KEYS.users, []);
+      const created: CrmUser = {
+        ...newRecord,
+        id: generateId(),
+        current_lat: null,
+        current_lng: null,
+        current_address: "",
+        current_product: "ofluxo",
+        created_at: now,
+        updated_at: now,
+      };
+      writeDemo(DEMO_KEYS.users, [...all, created], "crm_users");
+      user = created;
+    }
+
     return {
-      status: "not_found",
-      message:
-        "E-mail ainda não liberado pela liderança. Solicite ao Manager o cadastro e liberação do seu acesso.",
+      status: "waiting",
+      session: toSafeSession(user),
     };
   }
 
+  // Representante aguardando liberação -> entra na tela de aguardar sem bloquear com erro
   if (!user.active) {
+    if (user.role === "manager") {
+      return {
+        status: "blocked",
+        message: "Conta de Manager inativa. Contate outro líder.",
+      };
+    }
+    await sendRepHeartbeat(user.id, { is_online: true }).catch(() => {});
     return {
-      status: "blocked",
-      message: "Seu acesso está temporariamente bloqueado. Fale com a liderança Volte.",
-    };
-  }
-
-  if (user.role === "rep" && !isVolteDomain) {
-    return {
-      status: "invalid_domain",
-      message: `Representantes precisam usar um e-mail @${ALLOWED_REP_DOMAIN}.`,
+      status: "waiting",
+      session: toSafeSession(user),
     };
   }
 
   const storedPin = (user.pin || DEFAULT_PIN).trim();
 
-  // Representantes com PIN padrão 1234 entram direto apenas com o e-mail @usevolte.com.br!
+  // Representantes ativos com PIN padrão 1234 entram direto sem pedir senha!
   if (user.role === "rep" && storedPin === DEFAULT_PIN && !pinAttempt) {
     return {
       status: "ok",
-      session: {
-        id: user.id,
-        tenant_id: user.tenant_id,
-        email: user.email,
-        role: user.role,
-        active: user.active,
-        full_name: user.full_name,
-        product_focus: user.product_focus,
-        city: user.city,
-      },
+      session: toSafeSession(user),
     };
   }
 
@@ -325,16 +429,114 @@ export async function authenticateUser(
 
   return {
     status: "ok",
-    session: {
-      id: user.id,
-      tenant_id: user.tenant_id,
-      email: user.email,
-      role: user.role,
-      active: user.active,
-      full_name: user.full_name,
-      product_focus: user.product_focus,
-      city: user.city,
-    },
+    session: toSafeSession(user),
+  };
+}
+
+// ============================================================================
+// CÓDIGO / QR DE ACESSO RÁPIDO DO MANAGER (gera @usevolte.com.br ativo)
+// ============================================================================
+export function extractQuickCode(rawInput: string): string {
+  const trimmed = rawInput.trim();
+  if (!trimmed) return "";
+  try {
+    if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+      const u = new URL(trimmed);
+      const param = u.searchParams.get("codigo") || u.searchParams.get("code");
+      if (param) return param.replace(/[^A-Za-z0-9]/g, "").toUpperCase();
+    }
+  } catch {
+    // ignore URL parse error
+  }
+  const match = trimmed.toUpperCase().match(/(?:VOLTE-?)?([A-Z0-9]{4,8})$/);
+  return match ? match[1] : trimmed.replace(/[^A-Za-z0-9]/g, "").toUpperCase();
+}
+
+export async function createQuickAccessAccount(options: {
+  tenantId?: string;
+  customName?: string;
+  productFocus?: "ambos" | "ofluxo" | "volte_sempre";
+}): Promise<{ code: string; user: CrmUser }> {
+  const code = String(Math.floor(1000 + Math.random() * 9000));
+  const slug = options.customName ? slugifyName(options.customName) : "";
+  const prefix = slug || "tablet";
+  const fakeEmail = `${prefix}-${code}@${ALLOWED_REP_DOMAIN}`;
+  const fullName = options.customName?.trim() || `Tablet Acesso #${code}`;
+
+  const created = await createUser({
+    tenant_id: options.tenantId || DEFAULT_TENANT_ID,
+    email: fakeEmail,
+    pin: DEFAULT_PIN,
+    role: "rep",
+    active: true,
+    full_name: fullName,
+    phone: "",
+    cpf: "",
+    rg: "",
+    address: "",
+    city: "Curitiba - PR",
+    product_focus: options.productFocus || "ambos",
+    pix_key_type: "cpf",
+    pix_key: "",
+    bank_info: "",
+    daily_rate: 0,
+    default_commission: 0,
+    manager_notes: `[CODIGO:${code}] Acesso rápido criado por QR/Código — pode completar os dados depois.`,
+  });
+
+  return { code, user: created };
+}
+
+export async function loginWithQuickCode(rawInput: string): Promise<LoginCheckResult> {
+  const code = extractQuickCode(rawInput);
+  if (!code || code.length < 4) {
+    return {
+      status: "not_found",
+      message: "Código inválido. Digite o código de 4 dígitos exibido no painel do Manager.",
+    };
+  }
+
+  let matched: CrmUser | null = null;
+  const tag = `[CODIGO:${code}]`;
+
+  if (isSupabaseConfigured) {
+    const sb = getSupabaseClient()!;
+    const { data, error } = await sb
+      .from("crm_users")
+      .select("id, tenant_id, email, pin, role, active, full_name, product_focus, city, manager_notes")
+      .or(`manager_notes.ilike.%${tag}%,email.ilike.%-${code}@${ALLOWED_REP_DOMAIN}`)
+      .order("created_at", { ascending: false })
+      .limit(1);
+
+    if (error) {
+      return {
+        status: "not_found",
+        message: `Erro ao validar código: ${error.message}`,
+      };
+    }
+    matched = (data?.[0] as CrmUser) || null;
+  } else {
+    const all = readDemo<CrmUser[]>(DEMO_KEYS.users, []);
+    matched =
+      all.find(
+        (u) =>
+          (u.manager_notes || "").toUpperCase().includes(tag) ||
+          u.email.toLowerCase().endsWith(`-${code.toLowerCase()}@${ALLOWED_REP_DOMAIN}`)
+      ) || null;
+  }
+
+  if (!matched) {
+    return {
+      status: "not_found",
+      message: `Código "${code}" não encontrado. Peça ao Manager para gerar um novo código no painel.`,
+    };
+  }
+
+  await sendRepHeartbeat(matched.id, { is_online: true }).catch(() => {});
+
+  return {
+    status: matched.active ? "ok" : "waiting",
+    session: toSafeSession(matched),
   };
 }
 
@@ -435,9 +637,6 @@ export async function createUser(
   payload: Omit<CrmUser, "id" | "created_at" | "updated_at" | "is_online" | "last_seen_at" | "current_lat" | "current_lng" | "current_address" | "current_product" | "device_info">
 ): Promise<CrmUser> {
   const cleanEmail = payload.email.trim().toLowerCase();
-  if (payload.role === "rep" && !cleanEmail.endsWith(`@${ALLOWED_REP_DOMAIN}`)) {
-    throw new Error(`Representantes devem ter e-mail @${ALLOWED_REP_DOMAIN}`);
-  }
 
   const record = {
     ...payload,
@@ -483,9 +682,6 @@ export async function updateUser(
   const cleanPatch: Partial<CrmUser> = { ...patch };
   if (cleanPatch.email) {
     cleanPatch.email = cleanPatch.email.trim().toLowerCase();
-  }
-  if (cleanPatch.role === "rep" && cleanPatch.email && !cleanPatch.email.endsWith(`@${ALLOWED_REP_DOMAIN}`)) {
-    throw new Error(`Representantes devem ter e-mail @${ALLOWED_REP_DOMAIN}`);
   }
 
   if (isSupabaseConfigured) {

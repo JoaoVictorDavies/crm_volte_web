@@ -214,6 +214,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
   public.financial_entries,
   public.sound_alerts
 TO anon, authenticated;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated;
 
 ALTER TABLE public.tenants ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.crm_users ENABLE ROW LEVEL SECURITY;

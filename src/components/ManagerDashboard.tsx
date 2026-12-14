@@ -1,12 +1,16 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   BellRing,
+  CheckCircle2,
   ClipboardList,
+  Clock,
   LogOut,
+  QrCode,
   Radio,
   RefreshCw,
+  UserCheck,
   Users,
   Wallet,
   Wifi,
@@ -19,6 +23,8 @@ import { ManagerFinanceTab } from "@/components/manager/ManagerFinanceTab";
 import { ManagerLiveTab } from "@/components/manager/ManagerLiveTab";
 import { ManagerUsersTab } from "@/components/manager/ManagerUsersTab";
 import { ManagerVisitsTab } from "@/components/manager/ManagerVisitsTab";
+import { QuickAccessModal } from "@/components/manager/QuickAccessModal";
+import { isRecentlyOnline } from "@/lib/constants";
 import {
   fetchAllUsers,
   fetchFinancialEntries,
@@ -26,6 +32,7 @@ import {
   fetchTenant,
   fetchVisits,
   subscribeRealtime,
+  updateUser,
 } from "@/lib/data-service";
 import { isSupabaseConfigured } from "@/lib/supabase";
 import type {
@@ -68,11 +75,13 @@ export function ManagerDashboard({ session, onLogout }: ManagerDashboardProps) {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
-  // Interações entre abas
+  // Interações entre abas e modais
   const [editingVisit, setEditingVisit] = useState<Visit | null>(null);
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
   const [preselectedAlertRepId, setPreselectedAlertRepId] = useState<string | null>(null);
   const [prefillFinanceVisit, setPrefillFinanceVisit] = useState<Visit | null>(null);
+  const [quickAccessOpen, setQuickAccessOpen] = useState(false);
+  const [pendingUserToApprove, setPendingUserToApprove] = useState<CrmUser | null>(null);
 
   const loadAll = useCallback(
     async (silent = false) => {
@@ -112,13 +121,22 @@ export function ManagerDashboard({ session, onLogout }: ManagerDashboardProps) {
       onFinanceChange: () => loadAll(true),
       onAlertsChange: () => loadAll(true),
     });
-    // Refresco suave periódico para manter indicador Online de tablets preciso
-    const timer = setInterval(() => loadAll(true), 25000);
+    const timer = setInterval(() => loadAll(true), 20000);
     return () => {
       unsubscribe();
       clearInterval(timer);
     };
   }, [loadAll, session.tenant_id]);
+
+  const waitingUsers = useMemo(
+    () => users.filter((u) => u.role === "rep" && !u.active),
+    [users]
+  );
+
+  async function handleQuickApprove(u: CrmUser) {
+    await updateUser(u.id, { active: true });
+    loadAll(true);
+  }
 
   return (
     <div className="min-h-[100dvh] bg-[#FAF8F4] flex flex-col lg:flex-row">
@@ -138,10 +156,23 @@ export function ManagerDashboard({ session, onLogout }: ManagerDashboardProps) {
           </div>
         </div>
 
+        {/* Botão destaque QR Code / Código Rápido */}
+        <div className="px-3 pt-3">
+          <button
+            type="button"
+            onClick={() => setQuickAccessOpen(true)}
+            className="w-full h-11 px-3.5 rounded-xl bg-[#D59A30] hover:bg-[#EDC36E] text-[#2B221A] text-xs font-extrabold flex items-center justify-center gap-2 shadow transition"
+          >
+            <QrCode className="w-4 h-4" />
+            QR Code / Código Rápido
+          </button>
+        </div>
+
         <nav className="p-3 space-y-1 flex-1">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
+            const showWaitingBadge = item.id === "users" && waitingUsers.length > 0;
             return (
               <button
                 key={item.id}
@@ -154,7 +185,12 @@ export function ManagerDashboard({ session, onLogout }: ManagerDashboardProps) {
                 }`}
               >
                 <Icon className={`w-4 h-4 ${active ? "text-[#EDC36E]" : "opacity-75"}`} />
-                {item.label}
+                <span className="flex-1 text-left">{item.label}</span>
+                {showWaitingBadge && (
+                  <span className="px-2 py-0.5 rounded-full bg-[#D59A30] text-[#2B221A] text-[10px] font-extrabold">
+                    {waitingUsers.length}
+                  </span>
+                )}
               </button>
             );
           })}
@@ -191,15 +227,27 @@ export function ManagerDashboard({ session, onLogout }: ManagerDashboardProps) {
       {/* HEADER MOBILE/TABLET */}
       <header className="lg:hidden sticky top-0 z-30 pt-safe bg-[#2A3824] text-[#FAF8F4] border-b border-white/10">
         <div className="px-4 py-2.5 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5">
-            <VolteMark className="w-8 h-8" />
-            <div>
-              <span className="font-bold text-sm leading-none block">Volte. Manager</span>
-              <span className="text-[10px] text-[#EDC36E]">{session.email}</span>
+          <div className="flex items-center gap-2.5 min-w-0">
+            <VolteMark className="w-8 h-8 shrink-0" />
+            <div className="min-w-0">
+              <span className="font-bold text-sm leading-none block truncate">
+                Volte. Manager
+              </span>
+              <span className="text-[10px] text-[#EDC36E] truncate block">
+                {session.email}
+              </span>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setQuickAccessOpen(true)}
+              className="h-9 px-3 rounded-xl bg-[#D59A30] text-[#2B221A] text-xs font-extrabold flex items-center gap-1"
+            >
+              <QrCode className="w-3.5 h-3.5" />
+              QR
+            </button>
             <button
               type="button"
               onClick={() => loadAll()}
@@ -211,9 +259,9 @@ export function ManagerDashboard({ session, onLogout }: ManagerDashboardProps) {
             <button
               type="button"
               onClick={onLogout}
-              className="h-9 px-3 rounded-xl bg-white/10 text-xs font-bold flex items-center gap-1"
+              className="h-9 px-2.5 rounded-xl bg-white/10 text-xs font-bold flex items-center gap-1"
             >
-              <LogOut className="w-3.5 h-3.5" /> Sair
+              <LogOut className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
@@ -222,6 +270,7 @@ export function ManagerDashboard({ session, onLogout }: ManagerDashboardProps) {
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
+            const showWaitingBadge = item.id === "users" && waitingUsers.length > 0;
             return (
               <button
                 key={item.id}
@@ -235,6 +284,11 @@ export function ManagerDashboard({ session, onLogout }: ManagerDashboardProps) {
               >
                 <Icon className="w-3.5 h-3.5" />
                 {item.label}
+                {showWaitingBadge && (
+                  <span className="px-1.5 py-0.2 rounded-full bg-rose-500 text-white text-[10px]">
+                    {waitingUsers.length}
+                  </span>
+                )}
               </button>
             );
           })}
@@ -257,6 +311,76 @@ export function ManagerDashboard({ session, onLogout }: ManagerDashboardProps) {
               na Vercel para sincronizar todos os tablets online em tempo real.
             </span>
           </div>
+        )}
+
+        {/* BANNER GLOBAL: TABLETS NA SALA DE ESPERA AGUARDANDO LIBERAÇÃO */}
+        {waitingUsers.length > 0 && (
+          <section className="mb-6 rounded-3xl bg-[#263322] text-[#FAF8F4] border-2 border-[#D59A30] p-4 sm:p-5 shadow-volte space-y-3">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-2">
+                <span className="w-3 h-3 rounded-full bg-[#EDC36E] animate-ping" />
+                <span className="text-xs font-extrabold uppercase tracking-[0.12em] text-[#EDC36E]">
+                  {waitingUsers.length} tablet(s) aguardando liberação de acesso agora
+                </span>
+              </div>
+              <span className="text-[11px] text-[#FAF8F4]/70 flex items-center gap-1">
+                <Clock className="w-3.5 h-3.5" />
+                Ao liberar, o tablet abre o CRM automaticamente
+              </span>
+            </div>
+
+            <div className="space-y-2">
+              {waitingUsers.map((wu) => {
+                const online = isRecentlyOnline(wu.last_seen_at, wu.is_online);
+                return (
+                  <div
+                    key={wu.id}
+                    className="rounded-2xl bg-white/10 border border-white/15 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`w-2.5 h-2.5 rounded-full shrink-0 ${
+                            online ? "bg-emerald-400 animate-pulse" : "bg-amber-300"
+                          }`}
+                        />
+                        <p className="font-bold text-sm truncate">{wu.full_name}</p>
+                        {online && (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-200">
+                            Na tela de espera
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-[#FAF8F4]/75 truncate mt-0.5">{wu.email}</p>
+                    </div>
+
+                    <div className="flex flex-wrap gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPendingUserToApprove(wu);
+                          setActiveTab("users");
+                        }}
+                        className="h-10 px-4 rounded-xl bg-[#D59A30] hover:bg-[#EDC36E] text-[#2B221A] text-xs font-extrabold flex items-center gap-1.5 shadow"
+                      >
+                        <UserCheck className="w-4 h-4" />
+                        Preencher Dados & Liberar
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleQuickApprove(wu)}
+                        className="h-10 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5"
+                      >
+                        <CheckCircle2 className="w-4 h-4" />
+                        Liberar Agora
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
         )}
 
         {loading ? (
@@ -298,6 +422,9 @@ export function ManagerDashboard({ session, onLogout }: ManagerDashboardProps) {
                 users={users}
                 tenantId={session.tenant_id}
                 currentManagerId={session.id}
+                userToEditAndApprove={pendingUserToApprove}
+                onClearUserToEdit={() => setPendingUserToApprove(null)}
+                onOpenQuickAccess={() => setQuickAccessOpen(true)}
                 onRefresh={() => loadAll()}
               />
             )}
@@ -329,6 +456,15 @@ export function ManagerDashboard({ session, onLogout }: ManagerDashboardProps) {
           </>
         )}
       </main>
+
+      {/* MODAL QR CODE / CÓDIGO DE ACESSO RÁPIDO */}
+      {quickAccessOpen && (
+        <QuickAccessModal
+          tenantId={session.tenant_id}
+          onClose={() => setQuickAccessOpen(false)}
+          onCreated={() => loadAll(true)}
+        />
+      )}
 
       {/* MODAL EDIÇÃO DE VISITA */}
       {editingVisit && (

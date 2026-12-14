@@ -1,19 +1,23 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
+  Camera,
   Delete,
+  KeyRound,
   Lock,
   Mail,
+  QrCode,
   ShieldCheck,
   Sparkles,
   Wifi,
   WifiOff,
+  X,
 } from "lucide-react";
 import { OFluxoMark, VolteMark, VolteSempreMark } from "@/components/BrandMarks";
 import { ALLOWED_REP_DOMAIN, DEFAULT_PIN } from "@/lib/constants";
-import { authenticateUser } from "@/lib/data-service";
+import { authenticateUser, loginWithQuickCode } from "@/lib/data-service";
 import { unlockAudio } from "@/lib/audio";
 import { isSupabaseConfigured } from "@/lib/supabase";
 import type { SafeRepSession } from "@/types/crm";
@@ -22,7 +26,10 @@ interface LoginScreenProps {
   onSuccess: (session: SafeRepSession) => void;
 }
 
+type LoginMode = "email" | "code";
+
 export function LoginScreen({ onSuccess }: LoginScreenProps) {
+  const [mode, setMode] = useState<LoginMode>("email");
   const [email, setEmail] = useState("");
   const [step, setStep] = useState<"email" | "pin">("email");
   const [pin, setPin] = useState("");
@@ -31,6 +38,29 @@ export function LoginScreen({ onSuccess }: LoginScreenProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
+  // Modo Código / Leitor de QR Code
+  const [quickCode, setQuickCode] = useState("");
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [scannerMsg, setScannerMsg] = useState("");
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+
+  const stopCamera = () => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+    }
+    setScannerOpen(false);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((t) => t.stop());
+      }
+    };
+  }, []);
+
   async function handleEmailSubmit(e: React.FormEvent) {
     e.preventDefault();
     unlockAudio();
@@ -38,7 +68,7 @@ export function LoginScreen({ onSuccess }: LoginScreenProps) {
     setLoading(true);
     try {
       const result = await authenticateUser(email);
-      if (result.status === "ok" && result.session) {
+      if ((result.status === "ok" || result.status === "waiting") && result.session) {
         onSuccess(result.session);
         return;
       }
@@ -63,7 +93,7 @@ export function LoginScreen({ onSuccess }: LoginScreenProps) {
     setLoading(true);
     try {
       const result = await authenticateUser(email, nextPin);
-      if (result.status === "ok" && result.session) {
+      if ((result.status === "ok" || result.status === "waiting") && result.session) {
         onSuccess(result.session);
         return;
       }
@@ -74,6 +104,91 @@ export function LoginScreen({ onSuccess }: LoginScreenProps) {
       setError(err instanceof Error ? err.message : "Erro ao validar PIN.");
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function handleCodeLogin(codeValue: string) {
+    unlockAudio();
+    setError("");
+    setLoading(true);
+    try {
+      const result = await loginWithQuickCode(codeValue);
+      if ((result.status === "ok" || result.status === "waiting") && result.session) {
+        stopCamera();
+        onSuccess(result.session);
+        return;
+      }
+      setError(result.message || "Código não encontrado.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Erro ao entrar com código.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function startQrScanner() {
+    setError("");
+    setScannerMsg("");
+    if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
+      setError(
+        "Câmera indisponível neste navegador. Você pode digitar o código de 4 dígitos ou ler o QR com a câmera normal do tablet."
+      );
+      return;
+    }
+
+    const BarcodeDetectorCtor = (
+      window as unknown as {
+        BarcodeDetector?: new (opts: { formats: string[] }) => {
+          detect: (src: HTMLVideoElement) => Promise<{ rawValue: string }[]>;
+        };
+      }
+    ).BarcodeDetector;
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: "environment" },
+      });
+      streamRef.current = stream;
+      setScannerOpen(true);
+
+      setTimeout(() => {
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          videoRef.current.play().catch(() => {});
+        }
+      }, 100);
+
+      if (!BarcodeDetectorCtor) {
+        setScannerMsg(
+          "Dica: se a leitura automática não disparar neste navegador, aponte a câmera nativa do tablet para o QR Code ou digite os 4 dígitos abaixo."
+        );
+        return;
+      }
+
+      const detector = new BarcodeDetectorCtor({ formats: ["qr_code"] });
+      const scanLoop = async () => {
+        if (!streamRef.current || !videoRef.current) return;
+        try {
+          if (videoRef.current.readyState >= 2) {
+            const codes = await detector.detect(videoRef.current);
+            if (codes.length > 0 && codes[0].rawValue) {
+              stopCamera();
+              await handleCodeLogin(codes[0].rawValue);
+              return;
+            }
+          }
+        } catch {
+          // ignore frame detection error
+        }
+        if (streamRef.current) {
+          requestAnimationFrame(scanLoop);
+        }
+      };
+      requestAnimationFrame(scanLoop);
+    } catch {
+      setError(
+        "Permissão de câmera negada. Digite o código de 4 dígitos exibido no painel do Manager."
+      );
     }
   }
 
@@ -167,8 +282,45 @@ export function LoginScreen({ onSuccess }: LoginScreenProps) {
           </div>
 
           {/* Card de Acesso */}
-          <div className="bg-[#FAF8F4] rounded-3xl p-6 sm:p-8 border border-[#2B221A]/12 shadow-volte-lg">
-            {step === "email" ? (
+          <div className="bg-[#FAF8F4] rounded-3xl p-6 sm:p-8 border border-[#2B221A]/12 shadow-volte-lg space-y-5">
+            {/* Abas: E-mail vs Código/QR do Gestor */}
+            {step === "email" && (
+              <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-[#F3EFE6] border border-[#2B221A]/8">
+                <button
+                  type="button"
+                  onClick={() => {
+                    stopCamera();
+                    setMode("email");
+                    setError("");
+                  }}
+                  className={`h-10 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition ${
+                    mode === "email"
+                      ? "bg-white text-[#2B221A] shadow-sm"
+                      : "text-[#2B221A]/65"
+                  }`}
+                >
+                  <Mail className="w-3.5 h-3.5 text-[#3B4E32]" />
+                  Entrar com E-mail
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode("code");
+                    setError("");
+                  }}
+                  className={`h-10 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition ${
+                    mode === "code"
+                      ? "bg-white text-[#2B221A] shadow-sm"
+                      : "text-[#2B221A]/65"
+                  }`}
+                >
+                  <QrCode className="w-3.5 h-3.5 text-[#D59A30]" />
+                  Código / QR Gestor
+                </button>
+              </div>
+            )}
+
+            {step === "email" && mode === "email" && (
               <form onSubmit={handleEmailSubmit} className="space-y-5">
                 <div>
                   <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.12em] text-[#3B4E32]">
@@ -179,9 +331,9 @@ export function LoginScreen({ onSuccess }: LoginScreenProps) {
                     Entrar no Volte CRM
                   </h2>
                   <p className="text-sm text-[#2B221A]/65 mt-1">
-                    Representantes entram direto com o e-mail{" "}
-                    <strong className="text-[#3B4E32]">@{ALLOWED_REP_DOMAIN}</strong>{" "}
-                    liberado pela liderança.
+                    Digite seu e-mail{" "}
+                    <strong className="text-[#3B4E32]">@{ALLOWED_REP_DOMAIN}</strong> ou
+                    Gmail para entrar. Novos acessos entram direto na fila de liberação.
                   </p>
                 </div>
 
@@ -221,35 +373,106 @@ export function LoginScreen({ onSuccess }: LoginScreenProps) {
                   disabled={loading}
                   className="w-full h-14 rounded-2xl bg-[#3B4E32] hover:bg-[#2A3824] active:scale-[0.99] text-[#FAF8F4] font-semibold text-base flex items-center justify-center gap-2.5 shadow-md transition disabled:opacity-60"
                 >
-                  {loading ? "Verificando acesso..." : "Continuar"}
+                  {loading ? "Entrando..." : "Entrar"}
                   <ArrowRight className="w-5 h-5 text-[#EDC36E]" />
                 </button>
+              </form>
+            )}
 
-                {!isSupabaseConfigured && (
-                  <div className="rounded-2xl bg-[#F3EFE6] border border-[#E5E0D5] p-3.5 text-xs text-[#2B221A]/75 space-y-2">
-                    <p className="font-bold text-[#3B4E32]">
-                      Testar agora (Modo Demonstração Local):
-                    </p>
-                    <div className="flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setEmail("demo@usevolte.com.br")}
-                        className="px-2.5 py-1.5 rounded-lg bg-white border border-[#2B221A]/15 hover:border-[#3B4E32] font-semibold text-[#2B221A] transition"
-                      >
-                        Representante: demo@usevolte.com.br
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setEmail("c2mchip@gmail.com")}
-                        className="px-2.5 py-1.5 rounded-lg bg-white border border-[#2B221A]/15 hover:border-[#3B4E32] font-semibold text-[#3B4E32] transition"
-                      >
-                        Manager: c2mchip@gmail.com (PIN {DEFAULT_PIN})
-                      </button>
+            {step === "email" && mode === "code" && (
+              <div className="space-y-4">
+                <div>
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.12em] text-[#3B4E32]">
+                    <KeyRound className="w-3.5 h-3.5 text-[#D59A30]" />
+                    Entrada Direta no Tablet
+                  </span>
+                  <h2 className="text-xl font-semibold tracking-[-0.04em] text-[#2B221A] mt-1">
+                    Ler QR Code ou digitar código
+                  </h2>
+                  <p className="text-xs text-[#2B221A]/65 mt-1">
+                    Leia o QR exibido no painel do Manager ou digite os 4 dígitos para
+                    entrar direto com conta <strong>@usevolte.com.br</strong> liberada.
+                  </p>
+                </div>
+
+                {scannerOpen ? (
+                  <div className="relative rounded-2xl overflow-hidden bg-black aspect-square max-h-64 mx-auto border-2 border-[#D59A30]">
+                    <video
+                      ref={videoRef}
+                      playsInline
+                      muted
+                      className="w-full h-full object-cover"
+                    />
+                    <button
+                      type="button"
+                      onClick={stopCamera}
+                      className="absolute top-2.5 right-2.5 w-9 h-9 rounded-xl bg-black/65 text-white flex items-center justify-center"
+                    >
+                      <X className="w-5 h-5" />
+                    </button>
+                    <div className="absolute inset-x-0 bottom-0 bg-black/60 text-white text-[11px] px-3 py-2 text-center">
+                      Aponte para o QR Code no painel do Manager...
                     </div>
                   </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={startQrScanner}
+                    className="w-full h-14 rounded-2xl bg-[#263322] hover:bg-[#3B4E32] text-[#FAF8F4] font-bold text-sm flex items-center justify-center gap-2.5 shadow-sm transition"
+                  >
+                    <Camera className="w-5 h-5 text-[#EDC36E]" />
+                    Ler QR Code com a Câmera
+                  </button>
                 )}
-              </form>
-            ) : (
+
+                {scannerMsg && (
+                  <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+                    {scannerMsg}
+                  </p>
+                )}
+
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    handleCodeLogin(quickCode);
+                  }}
+                  className="space-y-3 pt-1 border-t border-[#2B221A]/10"
+                >
+                  <label className="block text-xs font-bold uppercase tracking-wider text-[#2B221A]/70">
+                    Ou digite o código de 4 dígitos
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={12}
+                    value={quickCode}
+                    onChange={(e) => {
+                      setQuickCode(e.target.value);
+                      setError("");
+                    }}
+                    placeholder="Ex: 4829"
+                    className="w-full h-14 px-4 rounded-2xl bg-white border border-[#2B221A]/15 text-2xl font-mono font-extrabold tracking-[0.3em] text-center uppercase text-[#2B221A] focus:outline-none focus:border-[#3B4E32]"
+                  />
+
+                  {error && (
+                    <div className="rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs text-rose-800 font-semibold">
+                      {error}
+                    </div>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={loading || quickCode.trim().length < 4}
+                    className="w-full h-13 py-3.5 rounded-2xl bg-[#D59A30] hover:bg-[#B07E20] text-[#2B221A] font-extrabold text-sm flex items-center justify-center gap-2 shadow transition disabled:opacity-50"
+                  >
+                    {loading ? "Validando código..." : "Entrar Direto com Código"}
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                </form>
+              </div>
+            )}
+
+            {step === "pin" && (
               <div className="space-y-5">
                 <div className="flex items-center justify-between">
                   <div>
@@ -306,7 +529,7 @@ export function LoginScreen({ onSuccess }: LoginScreenProps) {
                   </div>
                 )}
 
-                {/* Teclado numérico tátil para tablet/mobile */}
+                {/* Teclado numérico tátil */}
                 <div className="grid grid-cols-3 gap-2.5">
                   {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((d) => (
                     <button

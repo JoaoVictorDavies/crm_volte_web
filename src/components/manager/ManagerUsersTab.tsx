@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Check,
   Copy,
@@ -10,6 +10,7 @@ import {
   Lock,
   MapPin,
   Plus,
+  QrCode,
   ShieldCheck,
   Trash2,
   Unlock,
@@ -31,6 +32,9 @@ interface ManagerUsersTabProps {
   users: CrmUser[];
   tenantId: string;
   currentManagerId: string;
+  userToEditAndApprove?: CrmUser | null;
+  onClearUserToEdit?: () => void;
+  onOpenQuickAccess?: () => void;
   onRefresh: () => void;
 }
 
@@ -79,6 +83,9 @@ export function ManagerUsersTab({
   users,
   tenantId,
   currentManagerId,
+  userToEditAndApprove,
+  onClearUserToEdit,
+  onOpenQuickAccess,
   onRefresh,
 }: ManagerUsersTabProps) {
   const [modalOpen, setModalOpen] = useState(false);
@@ -86,6 +93,14 @@ export function ManagerUsersTab({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (userToEditAndApprove) {
+      openEdit(userToEditAndApprove, true);
+      onClearUserToEdit?.();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userToEditAndApprove]);
 
   function openNew(role: UserRole = "rep") {
     setForm({
@@ -97,14 +112,14 @@ export function ManagerUsersTab({
     setModalOpen(true);
   }
 
-  function openEdit(u: CrmUser) {
+  function openEdit(u: CrmUser, forceActiveTrue = false) {
     setForm({
       id: u.id,
       full_name: u.full_name,
       email: u.email,
       role: u.role,
       pin: u.pin || DEFAULT_PIN,
-      active: u.active,
+      active: forceActiveTrue ? true : u.active,
       phone: u.phone || "",
       cpf: u.cpf || "",
       rg: u.rg || "",
@@ -132,10 +147,6 @@ export function ManagerUsersTab({
     }
     if (!emailClean || !emailClean.includes("@") || emailClean.startsWith("@")) {
       setError("Informe um e-mail completo válido.");
-      return;
-    }
-    if (form.role === "rep" && !emailClean.endsWith(`@${ALLOWED_REP_DOMAIN}`)) {
-      setError(`E-mail de representante precisa terminar com @${ALLOWED_REP_DOMAIN}.`);
       return;
     }
 
@@ -216,6 +227,16 @@ export function ManagerUsersTab({
         </div>
 
         <div className="flex flex-wrap gap-2">
+          {onOpenQuickAccess && (
+            <button
+              type="button"
+              onClick={onOpenQuickAccess}
+              className="h-11 px-4 rounded-xl bg-[#D59A30] hover:bg-[#EDC36E] text-[#2B221A] text-xs font-extrabold flex items-center gap-2 shadow-sm"
+            >
+              <QrCode className="w-4 h-4" />
+              QR Code / Código Rápido
+            </button>
+          )}
           <button
             type="button"
             onClick={() => openNew("rep")}
@@ -495,6 +516,20 @@ export function ManagerUsersTab({
                     }
                     className="w-full h-11 px-3.5 rounded-xl bg-white border border-[#2B221A]/15 text-sm"
                   />
+                  {form.role === "rep" &&
+                    form.email.includes("@") &&
+                    !form.email.toLowerCase().endsWith(`@${ALLOWED_REP_DOMAIN}`) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const prefix = form.email.split("@")[0].trim().toLowerCase() || "rep";
+                          setForm({ ...form, email: `${prefix}@${ALLOWED_REP_DOMAIN}` });
+                        }}
+                        className="mt-1.5 text-[11px] font-bold text-[#3B4E32] hover:underline"
+                      >
+                        ⚡ Converter para {form.email.split("@")[0]}@{ALLOWED_REP_DOMAIN}
+                      </button>
+                    )}
                 </div>
 
                 <div>
