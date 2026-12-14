@@ -121,7 +121,7 @@ export function ManagerDashboard({ session, onLogout }: ManagerDashboardProps) {
   }, [loadAll, session.tenant_id]);
 
   return (
-    <div className="min-h-screen bg-[#FAF8F4] flex flex-col lg:flex-row">
+    <div className="min-h-[100dvh] bg-[#FAF8F4] flex flex-col lg:flex-row">
       {/* SIDEBAR DESKTOP — ESTÉTICA VOLTE VERDE PROFUNDO */}
       <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 bg-[#2A3824] text-[#FAF8F4] border-r border-[#3B4E32] sticky top-0 h-screen">
         <div className="p-5 border-b border-white/10">
@@ -189,8 +189,8 @@ export function ManagerDashboard({ session, onLogout }: ManagerDashboardProps) {
       </aside>
 
       {/* HEADER MOBILE/TABLET */}
-      <header className="lg:hidden sticky top-0 z-30 bg-[#2A3824] text-[#FAF8F4] border-b border-white/10">
-        <div className="px-4 h-15 py-2.5 flex items-center justify-between gap-2">
+      <header className="lg:hidden sticky top-0 z-30 pt-safe bg-[#2A3824] text-[#FAF8F4] border-b border-white/10">
+        <div className="px-4 py-2.5 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
             <VolteMark className="w-8 h-8" />
             <div>
@@ -218,7 +218,7 @@ export function ManagerDashboard({ session, onLogout }: ManagerDashboardProps) {
           </div>
         </div>
 
-        <div className="px-3 pb-2.5 flex gap-1.5 overflow-x-auto">
+        <div className="px-3 pb-2.5 flex gap-1.5 overflow-x-auto no-scrollbar">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;

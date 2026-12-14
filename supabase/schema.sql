@@ -204,8 +204,17 @@ CREATE TRIGGER trg_visits_updated_at
   FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
 
 -- ============================================================================
--- 7. SEGURANÇA / RLS (Acesso controlado pela tabela crm_users sem Supabase Auth)
+-- 7. SEGURANÇA / RLS E PERMISSÕES (Acesso via crm_users sem Supabase Auth)
 -- ============================================================================
+GRANT USAGE ON SCHEMA public TO anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
+  public.tenants,
+  public.crm_users,
+  public.visits,
+  public.financial_entries,
+  public.sound_alerts
+TO anon, authenticated;
+
 ALTER TABLE public.tenants ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.crm_users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.visits ENABLE ROW LEVEL SECURITY;

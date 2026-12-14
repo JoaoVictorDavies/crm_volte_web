@@ -93,30 +93,30 @@ export function LoginScreen({ onSuccess }: LoginScreenProps) {
   }
 
   return (
-    <div className="min-h-screen bg-[#F3EFE6] flex flex-col justify-between">
+    <div className="min-h-[100dvh] bg-[#F3EFE6] flex flex-col justify-between">
       {/* Header minimalista estilo usevolte.com.br */}
-      <header className="w-full border-b border-[#2B221A]/10 bg-[#FAF8F4]/90 backdrop-blur-md">
-        <div className="max-w-5xl mx-auto px-5 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <VolteMark className="w-9 h-9" />
-            <span className="text-xl font-semibold tracking-[-0.05em] text-[#2B221A]">
+      <header className="w-full pt-safe border-b border-[#2B221A]/10 bg-[#FAF8F4]/90 backdrop-blur-md">
+        <div className="max-w-5xl mx-auto px-4 sm:px-5 h-16 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <VolteMark className="w-9 h-9 shrink-0" />
+            <span className="text-lg sm:text-xl font-semibold tracking-[-0.05em] text-[#2B221A]">
               Volte.
             </span>
-            <span className="ml-1 pl-2.5 border-l border-[#E5E0D5] text-xs font-bold uppercase tracking-[0.12em] text-[#3B4E32]">
+            <span className="ml-0.5 pl-2 border-l border-[#E5E0D5] text-[10px] sm:text-xs font-bold uppercase tracking-[0.12em] text-[#3B4E32] truncate">
               CRM Campo
             </span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             {isSupabaseConfigured ? (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-[#E8EFE2] text-[#3B4E32] border border-[#3B4E32]/20">
+              <span className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full text-[11px] sm:text-xs font-semibold bg-[#E8EFE2] text-[#3B4E32] border border-[#3B4E32]/20">
                 <Wifi className="w-3.5 h-3.5" />
-                Banco Online
+                Online
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-[#FDF3DF] text-[#9A6708] border border-[#D59A30]/40">
+              <span className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full text-[11px] sm:text-xs font-semibold bg-[#FDF3DF] text-[#9A6708] border border-[#D59A30]/40">
                 <WifiOff className="w-3.5 h-3.5" />
-                Modo Demo Local
+                Demo
               </span>
             )}
           </div>
@@ -124,18 +124,18 @@ export function LoginScreen({ onSuccess }: LoginScreenProps) {
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 flex items-center justify-center p-5 md:p-8">
-        <div className="w-full max-w-4xl grid md:grid-cols-2 gap-8 items-center">
+      <main className="flex-1 flex items-center justify-center p-4 sm:p-6 md:p-8">
+        <div className="w-full max-w-4xl grid md:grid-cols-2 gap-6 md:gap-8 items-center">
           {/* Coluna Editorial Volte */}
-          <div className="space-y-6">
+          <div className="space-y-4 sm:space-y-6">
             <div>
-              <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#3B4E32] mb-3">
+              <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#3B4E32] mb-2">
                 Prospecção Presencial · Curitiba & Brasil
               </p>
-              <h1 className="text-4xl md:text-5xl font-semibold tracking-[-0.05em] leading-[1.04] text-[#2B221A]">
+              <h1 className="text-3xl sm:text-4xl md:text-5xl font-semibold tracking-[-0.05em] leading-[1.06] text-[#2B221A]">
                 A tecnologia se adapta ao representante.
               </h1>
-              <p className="mt-4 text-base text-[#2B221A]/75 leading-relaxed">
+              <p className="mt-3 text-sm sm:text-base text-[#2B221A]/75 leading-relaxed">
                 Tire a foto da fachada antes de entrar, faça sua abordagem sem
                 distrações e registre tudo ao sair — com GPS, agenda e gestão em
                 tempo real.
@@ -143,7 +143,7 @@ export function LoginScreen({ onSuccess }: LoginScreenProps) {
             </div>
 
             {/* Cards dos 2 produtos Volte */}
-            <div className="grid grid-cols-2 gap-3 pt-2">
+            <div className="grid grid-cols-2 gap-2.5 sm:gap-3 pt-1">
               <div className="rounded-2xl bg-[#263322] text-[#FAF8F4] p-4 border border-[#3B4E32]">
                 <div className="flex items-center gap-2.5 mb-2">
                   <OFluxoMark className="w-8 h-8 shrink-0" />

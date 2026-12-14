@@ -3,17 +3,47 @@
 import React from "react";
 import type { ProductCode } from "@/types/crm";
 
+/**
+ * Ícone próprio do Volte CRM (Pin de prospecção em campo + órbita de radar GPS),
+ * original para o app instalável (sem copiar o "V" institucional da Volte).
+ */
 export function VolteMark({ className = "w-9 h-9" }: { className?: string }) {
   return (
-    <svg className={className} viewBox="0 0 48 48" fill="none" aria-hidden="true">
-      <rect width="48" height="48" rx="14" fill="#3B4E32" />
+    <svg className={className} viewBox="0 0 128 128" fill="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="crm-mark-bg" x1="0" y1="0" x2="128" y2="128" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#3B4E32" />
+          <stop offset="100%" stopColor="#222F1C" />
+        </linearGradient>
+        <linearGradient id="crm-mark-gold" x1="48" y1="38" x2="80" y2="70" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#F0B94A" />
+          <stop offset="100%" stopColor="#C88A20" />
+        </linearGradient>
+      </defs>
+      <rect width="128" height="128" rx="29" fill="url(#crm-mark-bg)" />
+      <circle cx="64" cy="64" r="44" stroke="#D59A30" strokeOpacity="0.34" strokeWidth="3" />
       <path
-        d="M12 14.5 24 34l12-19.5"
-        stroke="#D59A30"
-        strokeWidth="4"
+        d="M84 34 A36 36 0 0 1 84 94"
+        stroke="#EDC36E"
+        strokeOpacity="0.76"
+        strokeWidth="3.5"
         strokeLinecap="round"
-        strokeLinejoin="round"
       />
+      <path
+        d="M44 94 A36 36 0 0 1 44 34"
+        stroke="#EDC36E"
+        strokeOpacity="0.76"
+        strokeWidth="3.5"
+        strokeLinecap="round"
+      />
+      <ellipse cx="64" cy="98" rx="16" ry="4" fill="#12190F" fillOpacity="0.38" />
+      <path
+        d="M64 32C50.7 32 40 42.7 40 56c0 16.5 18 35.5 22.8 40.3a1.7 1.7 0 0 0 2.4 0C70 91.5 88 72.5 88 56c0-13.3-10.7-24-24-24Z"
+        fill="#FAF8F4"
+      />
+      <circle cx="64" cy="56" r="12.5" fill="url(#crm-mark-gold)" />
+      <circle cx="64" cy="56" r="5.2" fill="#2A3824" />
+      <circle cx="95" cy="33" r="5" fill="#EDC36E" />
     </svg>
   );
 }

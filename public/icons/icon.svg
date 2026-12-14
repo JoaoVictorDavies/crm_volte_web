@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="crm-bg" x1="0" y1="0" x2="128" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3B4E32"/>
+      <stop offset="100%" stop-color="#222F1C"/>
+    </linearGradient>
+    <linearGradient id="crm-gold" x1="48" y1="38" x2="80" y2="70" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F0B94A"/>
+      <stop offset="100%" stop-color="#C88A20"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="29" fill="url(#crm-bg)"/>
+  <circle cx="64" cy="64" r="44" stroke="#D59A30" stroke-opacity="0.32" stroke-width="2.6"/>
+  <path d="M84 34 A36 36 0 0 1 84 94" stroke="#EDC36E" stroke-opacity="0.72" stroke-width="3" stroke-linecap="round"/>
+  <path d="M44 94 A36 36 0 0 1 44 34" stroke="#EDC36E" stroke-opacity="0.72" stroke-width="3" stroke-linecap="round"/>
+  <ellipse cx="64" cy="98" rx="16" ry="4" fill="#12190F" fill-opacity="0.38"/>
+  <path d="M64 32C50.7 32 40 42.7 40 56c0 16.5 18 35.5 22.8 40.3a1.7 1.7 0 0 0 2.4 0C70 91.5 88 72.5 88 56c0-13.3-10.7-24-24-24Z" fill="#FAF8F4"/>
+  <circle cx="64" cy="56" r="12.5" fill="url(#crm-gold)"/>
+  <circle cx="64" cy="56" r="5.2" fill="#2A3824"/>
+  <circle cx="95" cy="33" r="4.8" fill="#EDC36E"/>
+</svg>

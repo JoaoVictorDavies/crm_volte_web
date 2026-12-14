@@ -307,7 +307,7 @@ export function RepWorkspace({ session, onLogout }: RepWorkspaceProps) {
   }, [visits]);
 
   return (
-    <div className="min-h-screen bg-[#FAF8F4] flex flex-col pb-24 md:pb-10">
+    <div className="min-h-[100dvh] bg-[#FAF8F4] flex flex-col pb-24 md:pb-10">
       {/* OVERLAY DE ALERTA SONORO DO MANAGER */}
       {activeAlert && (
         <div className="fixed inset-0 z-[60] bg-[#2B221A]/80 backdrop-blur-md flex items-center justify-center p-5">
@@ -341,7 +341,7 @@ export function RepWorkspace({ session, onLogout }: RepWorkspaceProps) {
       )}
 
       {/* TOPBAR VOLTE */}
-      <header className="sticky top-0 z-30 bg-[#FAF8F4]/95 backdrop-blur-md border-b border-[#2B221A]/10">
+      <header className="sticky top-0 z-30 pt-safe bg-[#FAF8F4]/95 backdrop-blur-md border-b border-[#2B221A]/10">
         <div className="max-w-4xl mx-auto px-4 h-16 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <VolteMark className="w-9 h-9 shrink-0" />
@@ -1046,7 +1046,7 @@ export function RepWorkspace({ session, onLogout }: RepWorkspaceProps) {
       </main>
 
       {/* BOTTOM NAVIGATION FIXA PARA TABLET / MOBILE */}
-      <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-[#2B221A]/12 px-3 py-2">
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-[#2B221A]/12 px-3 pt-2 pb-safe">
         <div className="grid grid-cols-3 gap-2 max-w-lg mx-auto">
           <button
             type="button"
