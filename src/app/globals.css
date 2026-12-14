@@ -1,0 +1,64 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --green: #3b4e32;
+  --green-dark: #2a3824;
+  --gold: #d59a30;
+  --gold-light: #edc36e;
+  --brown: #2b221a;
+  --cream: #f3efe6;
+  --cream-dark: #e5e0d5;
+  --offwhite: #faf8f4;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  background-color: var(--offwhite);
+  color: var(--brown);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-tap-highlight-color: transparent;
+}
+
+::selection {
+  background: var(--gold);
+  color: var(--brown);
+}
+
+/* Custom subtle scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: var(--cream);
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(59, 78, 50, 0.28);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(59, 78, 50, 0.48);
+}
+
+@keyframes pulseRing {
+  0% {
+    box-shadow: 0 0 0 0 rgba(213, 154, 48, 0.55);
+  }
+  70% {
+    box-shadow: 0 0 0 18px rgba(213, 154, 48, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(213, 154, 48, 0);
+  }
+}
+
+.alert-pulse-ring {
+  animation: pulseRing 1.6s infinite;
+}
